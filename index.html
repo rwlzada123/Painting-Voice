@@ -23,6 +23,10 @@
     <span class="grow"></span>
     <button id="animate" class="btn btn-main">Bring it to life</button>
     <button id="save" class="btn">Save picture</button>
+    <button id="who" class="btn who" aria-label="Switch painter">
+      <span id="who-avatar" aria-hidden="true"></span>
+      <span id="who-name"></span>
+    </button>
   </header>
 
   <main class="desk">
@@ -106,7 +110,35 @@
       <tr><td>Pages</td><td>"next page", "previous page", "show me the animals"</td></tr>
       <tr><td>Keep it</td><td>"save picture"</td></tr>
     </table>
-    <p class="hint">Keyboard: B brush, E eraser, F fill, [ and ] brush size, Ctrl+Z undo, Ctrl+Y redo.</p>
+    <p class="hint">Keyboard: B brush, E eraser, F fill, - and + brush size, Ctrl+Z undo, Ctrl+Y redo.</p>
+    <button id="replay-tour" class="btn btn-quiet">Show the tour again</button>
+  </dialog>
+
+  <dialog id="profiles" class="sheet narrow" data-lock>
+    <div class="sheet-head">
+      <h2>Who's painting?</h2>
+      <button id="profiles-cancel" class="btn" data-close hidden>Close</button>
+    </div>
+    <p id="profiles-intro"></p>
+    <div id="profile-list" class="profile-list"></div>
+    <form id="new-profile" class="new-profile">
+      <h2>New painter</h2>
+      <label for="new-name">Name <input id="new-name" type="text" maxlength="16" autocomplete="off" required></label>
+      <p class="pick-label" id="avatar-label">Pick a picture</p>
+      <div id="avatar-pick" class="avatar-pick" role="group" aria-labelledby="avatar-label"></div>
+      <button class="btn btn-main" type="submit">Start painting</button>
+    </form>
+  </dialog>
+
+  <dialog id="tour" class="tour" data-lock aria-labelledby="tour-title">
+    <h2 id="tour-title"></h2>
+    <p id="tour-text"></p>
+    <div class="tour-foot">
+      <span id="tour-dots" class="dots" aria-hidden="true"></span>
+      <button id="tour-skip" class="btn btn-quiet">Skip</button>
+      <button id="tour-back" class="btn">Back</button>
+      <button id="tour-next" class="btn btn-main">Next</button>
+    </div>
   </dialog>
 </body>
 </html>

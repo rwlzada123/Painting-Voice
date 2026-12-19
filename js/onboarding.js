@@ -1,0 +1,97 @@
+// onboarding.js: a short tour with dialog boxes for new painters.
+// Each step can point at a part of the screen (it gets a dashed red outline)
+// and puts the box next to it. The box markup lives in index.html (#tour).
+
+let endCurrent = null; // lets a new tour end an old one that is still open
+
+function buildSteps(name, wake) {
+  return [
+    { place: 'center', title: `Hi ${name}!`, text: 'Welcome to your Coloring Book. Let\'s take a quick tour. It only takes a minute.' },
+    { target: '#open-gallery', place: 'bottom', title: 'Pick a picture',
+      text: 'Press Pages to choose something to color: dolls, animals, flowers or scenes.' },
+    { target: '.tools', place: 'right', title: 'Your tools',
+      text: 'Brush paints, Eraser rubs out, and Fill colors a whole shape. Use the slider to make the brush bigger or smaller. Made a mistake? Press Undo.' },
+    { target: '.colors', place: 'left', title: 'Your colors',
+      text: 'Tap a color to paint with it. Custom Color lets you pick any color you like. Colors you name and save show up under My colors.' },
+    { target: '.voicebar', place: 'top', title: 'Paint with your voice',
+      text: `Press Turn on voice, then say "${wake}", wait for the beep, and say what you want. Try "make the brush bigger" or "change color to purple".` },
+    { target: '#animate', place: 'bottom', title: 'Make it move',
+      text: 'When your picture is ready, press Bring it to life to watch it move!' },
+    { place: 'center', title: 'Ready to paint!', last: 'Start painting',
+      text: 'Your pictures save by themselves, so they will be here next time. Press What can I say? any time to see all the voice commands.' },
+  ];
+}
+
+export function startTour({ name = 'friend', wakePhrase = 'Hey Jarvis', onDone = () => {} } = {}) {
+  if (endCurrent) endCurrent();
+
+  const box = document.getElementById('tour');
+  const steps = buildSteps(name, wakePhrase);
+  const q = (sel) => box.querySelector(sel);
+  const back = q('#tour-back');
+  const next = q('#tour-next');
+  const skip = q('#tour-skip');
+  let i = 0;
+  let spot = null;
+  let finished = false;
+
+  function finish() {
+    if (finished) return;
+    finished = true;
+    endCurrent = null;
+    spot?.classList.remove('tour-spot');
+    if (box.open) box.close();
+    onDone();
+  }
+
+  // Puts the box next to the highlighted part, kept inside the window.
+  function position(where, target) {
+    box.style.left = '0px';
+    box.style.top = '0px';
+    const w = box.offsetWidth, h = box.offsetHeight;
+    const vw = window.innerWidth, vh = window.innerHeight, gap = 18;
+    if (window.innerWidth < 980 && (where === 'left' || where === 'right')) where = 'bottom';
+    let x = (vw - w) / 2, y = (vh - h) / 2;
+    if (target && where !== 'center') {
+      const r = target.getBoundingClientRect();
+      if (where === 'right') { x = r.right + gap; y = r.top + 40; }
+      else if (where === 'left') { x = r.left - w - gap; y = r.top + 40; }
+      else if (where === 'top') { x = r.left + (r.width - w) / 2; y = r.top - h - gap; }
+      else if (where === 'bottom') { x = r.left; y = r.bottom + gap; }
+    }
+    box.style.left = `${Math.max(10, Math.min(x, vw - w - 10))}px`;
+    box.style.top = `${Math.max(10, Math.min(y, vh - h - 10))}px`;
+  }
+
+  function show() {
+    const s = steps[i];
+    spot?.classList.remove('tour-spot');
+    spot = s.target ? document.querySelector(s.target) : null;
+    if (spot) {
+      spot.classList.add('tour-spot');
+      spot.scrollIntoView({ block: 'nearest' });
+    }
+    q('#tour-title').textContent = s.title;
+    q('#tour-text').textContent = s.text;
+    q('#tour-dots').replaceChildren(...steps.map((_, n) => {
+      const d = document.createElement('i');
+      if (n === i) d.className = 'on';
+      return d;
+    }));
+    const isLast = i === steps.length - 1;
+    back.hidden = i === 0;
+    skip.hidden = isLast;
+    next.textContent = isLast ? (s.last || 'Done') : 'Next';
+    if (!box.open) box.show(); // not showModal: the page stays visible behind the box
+    position(s.place, spot);
+    next.focus();
+  }
+
+  next.onclick = () => { if (i === steps.length - 1) finish(); else { i += 1; show(); } };
+  back.onclick = () => { if (i > 0) { i -= 1; show(); } };
+  skip.onclick = finish;
+  box.onclose = finish; // pressing Escape also ends the tour
+
+  endCurrent = finish;
+  show();
+}

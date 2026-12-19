@@ -1,42 +1,102 @@
-// main.js: connects the screen, the painter, the pages and the voice.
+// main.js: connects the screen, the painter, the pages, the voice and the painters (accounts).
 import { pages, CATEGORIES, buildPage } from './pages/catalog.js';
 import { Painter, savePNG } from './painter.js';
 import { parseCommand } from './commands.js';
 import { listenOnce, speechSupported, beep } from './voice.js';
 import { WakeWordListener } from './wakeword.js';
-import { bringToLife } from './animate.js'; 
-import { PALETTE, nameOf, suggest, shade, addCustomColor, getCustomColors } from './colors.js';
+import { bringToLife } from './animate.js';
+import { PALETTE, nameOf, suggest, shade, addCustomColor, removeCustomColor, getCustomColors, reloadCustom } from './colors.js';
+import { AVATARS, listProfiles, getActive, setActive, createProfile, deleteProfile, userGet, userSet } from './accounts.js';
+import { startTour } from './onboarding.js';
 
 const $ = (sel) => document.querySelector(sel);
 const stage = $('#stage');
 
+// The phrase shown to the child in messages and in the tour.
+// (Changing the real wake word needs a new model; see wakeword.js.)
+const WAKE_PHRASE = 'Hey Jarvis';
+
 const state = {
   pageId: null,
   open: new Map(), // pages opened this session: id -> { svg, history }
+  art: {}, // saved paint for the current painter: pageId -> one string per paint layer
   suggestions: [],
   stopAnim: null,
   galleryCat: 'Dolls',
+  attaching: false,
 };
 
-const painter = new Painter(stage, { onChange: refreshButtons });
+const painter = new Painter(stage, { onChange: onPaintChange });
+
+// ===================== saving each painter's pictures =====================
+
+let saveTimer = null;
+
+function onPaintChange() {
+  refreshButtons();
+  if (!state.attaching) scheduleSave();
+}
+
+function scheduleSave() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveArt, 700);
+}
+
+// Saves right now if a save is waiting (used before switching pages or painters).
+function flushSave() {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveArt();
+  }
+}
+
+function saveArt() {
+  saveTimer = null;
+  const entry = state.open.get(state.pageId);
+  if (!entry || !getActive()) return;
+  const layers = [...entry.svg.querySelectorAll('.paint')].map((p) => p.innerHTML);
+  if (layers.every((s) => !s)) delete state.art[state.pageId];
+  else state.art[state.pageId] = layers;
+  if (!userSet('art', state.art)) {
+    setVoice('error', 'Your last changes could not be saved because the browser storage is full.');
+  }
+}
+
+// Puts saved paint back into a freshly built page.
+function restoreArt(svg, layers) {
+  if (!layers) return;
+  const paints = svg.querySelectorAll('.paint');
+  if (paints.length !== layers.length) return; // the page changed since it was saved
+  paints.forEach((p, i) => { p.innerHTML = layers[i]; });
+}
 
 // ===================== pages =====================
 
-function openPage(id) {
-  stopAnimation();
+function getEntry(id) {
   let entry = state.open.get(id);
   if (!entry) {
     const holder = document.createElement('div');
     holder.innerHTML = buildPage(id);
-    entry = { svg: holder.firstElementChild, history: { undo: [], redo: [] } };
+    const svg = holder.firstElementChild;
+    restoreArt(svg, state.art[id]);
+    entry = { svg, history: { undo: [], redo: [] } };
     state.open.set(id, entry);
   }
+  return entry;
+}
+
+function openPage(id) {
+  flushSave(); // keep the last strokes of the page we are leaving
+  stopAnimation();
+  const entry = getEntry(id);
   stage.replaceChildren(entry.svg);
+  state.attaching = true;
   painter.attach(entry.svg, entry.history);
+  state.attaching = false;
   state.pageId = id;
   const info = pages.find((p) => p.id === id);
   $('#page-name').textContent = info.title;
-  localStorage.setItem('last-page', id);
+  userSet('last-page', id);
 }
 
 function stepPage(step) {
@@ -68,7 +128,7 @@ function showGallery(cat = state.galleryCat) {
     img.alt = '';
     img.loading = 'lazy';
     // Pages you've painted show your colors; others show the blank page.
-    const painted = state.open.get(p.id);
+    const painted = state.art[p.id] ? getEntry(p.id) : state.open.get(p.id);
     const markup = painted ? new XMLSerializer().serializeToString(painted.svg) : buildPage(p.id);
     img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(markup);
     const label = document.createElement('span');
@@ -82,7 +142,10 @@ function showGallery(cat = state.galleryCat) {
 }
 
 document.querySelectorAll('dialog [data-close]').forEach((b) => { b.onclick = () => b.closest('dialog').close(); });
-document.querySelectorAll('dialog').forEach((d) => d.addEventListener('click', (e) => { if (e.target === d) d.close(); }));
+// Clicking outside a box closes it, except boxes marked data-lock.
+document.querySelectorAll('dialog').forEach((d) => d.addEventListener('click', (e) => {
+  if (e.target === d && !d.hasAttribute('data-lock')) d.close();
+}));
 
 // ===================== tools, size, colors =====================
 
@@ -146,7 +209,9 @@ $('#palette').replaceChildren(...PALETTE.map(([name, hex]) => {
   b.setAttribute('aria-label', name);
   b.onclick = () => setColor(hex, name);
   return b;
-})); 
+}));
+
+// The painter's own named colors. Right-click a swatch to delete it.
 function renderMyColors() {
   $('#my-colors').replaceChildren(...getCustomColors().map(([name, hex]) => {
     const b = document.createElement('button');
@@ -156,8 +221,8 @@ function renderMyColors() {
     b.title = name;
     b.setAttribute('aria-label', name);
     b.onclick = () => setColor(hex, name);
-        b.oncontextmenu = (e) => {
-      e.preventDefault(); // right-click a saved swatch to delete it
+    b.oncontextmenu = (e) => {
+      e.preventDefault();
       removeCustomColor(name);
       renderMyColors();
       setColor(painter.color);
@@ -177,6 +242,7 @@ $('#open-gallery').onclick = () => showGallery();
 $('#save').onclick = savePicture;
 $('#animate').onclick = () => (state.stopAnim ? stopAnimation() : animate());
 $('#help').onclick = () => $('#help-sheet').showModal();
+$('#replay-tour').onclick = () => { $('#help-sheet').close(); runTour(); };
 
 function refreshButtons() {
   $('#undo').disabled = !painter.canUndo;
@@ -238,8 +304,126 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'e') setTool('eraser');
   else if (k === 'f') setTool('fill');
   else if (k === '-') setSize(painter.size - 4);
-  else if (k === '+') setSize(painter.size + 4);
+  else if (k === '+' || k === '=') setSize(painter.size + 4);
 });
+
+// ===================== painters (accounts) =====================
+
+const profilesDialog = $('#profiles');
+let pickedAvatar = AVATARS[0];
+
+function showProfiles() {
+  $('#profiles-cancel').hidden = !getActive(); // a painter must be chosen first
+  renderProfileList();
+  renderAvatarPicker();
+  $('#new-name').value = '';
+  if (!profilesDialog.open) profilesDialog.showModal();
+}
+
+function renderProfileList() {
+  const profiles = listProfiles();
+  const active = getActive();
+  const list = $('#profile-list');
+  list.hidden = !profiles.length;
+  $('#profiles-intro').textContent = profiles.length
+    ? 'Tap your name to start painting.'
+    : 'Welcome! Make your painter below to get started.';
+  list.replaceChildren(...profiles.map((p) => {
+    const row = document.createElement('div');
+    row.className = 'profile';
+    const pick = document.createElement('button');
+    pick.className = 'btn pick';
+    pick.setAttribute('aria-pressed', String(!!active && active.id === p.id));
+    const face = document.createElement('span');
+    face.className = 'avatar-big';
+    face.textContent = p.avatar;
+    const label = document.createElement('span');
+    label.textContent = p.name;
+    pick.append(face, label);
+    pick.onclick = () => chooseProfile(p.id);
+    const del = document.createElement('button');
+    del.className = 'btn btn-quiet';
+    del.textContent = 'Remove';
+    del.setAttribute('aria-label', `Remove ${p.name}`);
+    del.onclick = () => removeProfile(p);
+    row.append(pick, del);
+    return row;
+  }));
+}
+
+function renderAvatarPicker() {
+  $('#avatar-pick').replaceChildren(...AVATARS.map((a) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn avatar';
+    b.textContent = a;
+    b.setAttribute('aria-pressed', String(a === pickedAvatar));
+    b.onclick = () => {
+      pickedAvatar = a;
+      document.querySelectorAll('#avatar-pick .avatar').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    };
+    return b;
+  }));
+}
+
+function removeProfile(p) {
+  if (!confirm(`Remove ${p.name} and all of their paintings? This can't be undone.`)) return;
+  if (getActive() && getActive().id === p.id) { // don't save into a painter who is going away
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  deleteProfile(p.id);
+  $('#profiles-cancel').hidden = !getActive();
+  renderProfileList();
+}
+
+function chooseProfile(id) {
+  flushSave(); // save the painter we are leaving
+  setActive(id);
+  profilesDialog.close();
+  loadProfile();
+}
+
+// Loads everything that belongs to the painter who is active now.
+function loadProfile() {
+  const me = getActive();
+  if (!me) return;
+  stopAnimation();
+  reloadCustom();
+  state.open.clear();
+  state.art = userGet('art', {});
+  state.suggestions = [];
+  $('#suggestions').replaceChildren();
+  $('#who-avatar').textContent = me.avatar;
+  $('#who-name').textContent = me.name;
+  renderMyColors();
+  setSize(18);
+  setColor('#e23b3b', 'red');
+  setTool('brush');
+  const last = userGet('last-page', null);
+  openPage(pages.some((p) => p.id === last) ? last : pages[0].id);
+  if (!userGet('toured', false)) setTimeout(runTour, 250); // new painters get the tour
+}
+
+function runTour() {
+  const me = getActive();
+  startTour({
+    name: me ? me.name : 'friend',
+    wakePhrase: WAKE_PHRASE,
+    onDone: () => userSet('toured', true),
+  });
+}
+
+$('#new-profile').onsubmit = (e) => {
+  e.preventDefault();
+  const name = $('#new-name').value.trim();
+  if (!name) return;
+  flushSave();
+  chooseProfile(createProfile(name, pickedAvatar).id);
+};
+$('#who').onclick = showProfiles;
+// Escape can't close the "Who's painting?" box until a painter is chosen.
+profilesDialog.addEventListener('cancel', (e) => { if (!getActive()) e.preventDefault(); });
 
 // ===================== voice =====================
 
@@ -253,7 +437,7 @@ function setVoice(stateName, text) {
   statusText.textContent = text;
 }
 const idleState = () => (wake && wake.running ? 'ready' : 'off');
-const WAKE_HINT = 'Say "Hey Jarvis", wait for the beep, then a command.';
+const WAKE_HINT = `Say "${WAKE_PHRASE}", wait for the beep, then a command.`;
 
 $('#voice-toggle').onclick = async () => {
   const btn = $('#voice-toggle');
@@ -306,7 +490,7 @@ async function listenForCommand() {
   setVoice('listening', 'Listening...');
   const heard = await listenOnce({ onInterim: (t) => setVoice('listening', `Listening... "${t}"`) });
   listening = false;
-  if (wake?.running) wake.resume(); // start listening for "Hey Jarvis" again
+  if (wake?.running) wake.resume(); // start listening for the wake word again
 
   if (heard.error) {
     setVoice(heard.error === 'not-allowed' ? 'error' : idleState(), speechProblem(heard.error));
@@ -327,12 +511,12 @@ async function listenForCommand() {
 // Runs one action and returns a few words describing what happened.
 function run(a) {
   switch (a.type) {
-    case 'color': return setColor(a.hex, a.name); 
+    case 'color': return setColor(a.hex, a.name);
     case 'saveColor':
       addCustomColor(a.name, painter.color);
       renderMyColors();
       setColor(painter.color, a.name);
-      return `saved this color as "${a.name}"`; 
+      return `saved this color as "${a.name}"`;
     case 'forgetColor':
       removeCustomColor(a.name);
       renderMyColors();
@@ -376,13 +560,10 @@ function speechProblem(code) {
     network: 'Speech to text needs an internet connection.',
     'audio-capture': 'No microphone was found.',
     aborted: 'Stopped listening.',
-  }[code] || `Speech problem: ${code}`; 
+  }[code] || `Speech problem: ${code}`;
 }
 
 // ===================== start =====================
 
-setSize(18);
-setColor('#e23b3b', 'red');
-setTool('brush');
-const saved = localStorage.getItem('last-page');
-openPage(pages.some((p) => p.id === saved) ? saved : pages[0].id);
+if (getActive()) loadProfile();
+else showProfiles(); // first visit, or nobody picked yet
