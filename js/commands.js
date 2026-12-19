@@ -1,7 +1,7 @@
 // commands.js: turns a spoken sentence into a list of actions.
 // It uses simple keyword rules (no AI service), so it works the same way every
 // time and is easy to extend: add a rule, add a line to the help table.
-import { findColor } from './colors.js';
+import { findColor, getCustomColors } from './colors.js';
 
 const NUMBERS = {
   one: 1, first: 1, two: 2, second: 2, three: 3, third: 3, four: 4, fourth: 4, five: 5, fifth: 5,
@@ -16,15 +16,30 @@ export function parseCommand(raw) {
   t = t.replace(/^ (hey|hi|ok|okay) jarvis /, ' ');
   const has = (re) => re.test(t);
 
+  // Naming a color: "save this color as sunset", "call this color ocean".
+  const nameIt = t.match(/ (?:save|name|call|remember|store) (?:this|the|my|current|it)(?: colou?r as| colou?r to| colou?r| as| to) ([a-z0-9 ]+?) $/);
+  const BAD_NAMES = ['as', 'to', 'this', 'the', 'my', 'it', 'color', 'colour', 'current'];
+  if (nameIt) {
+    const name = nameIt[1].trim();
+    if (name.length < 3 || BAD_NAMES.includes(name)) return [{ type: 'badName' }];
+    return [{ type: 'saveColor', name }];
+  }
+
+  // Removing a custom name: "forget sunset", "delete the color sunset".
+  const forget = t.match(/ (?:forget|delete|remove|reset) (?:the )?(?:colou?r )?(?:called |named )?([a-z0-9 ]+?) $/);
+  if (forget && getCustomColors().some(([n]) => n === forget[1].trim())) {
+    return [{ type: 'forgetColor', name: forget[1].trim() }];
+  }
+
   // Commands that stand alone.
   if (has(/ (help|what can i say|commands) /)) return [{ type: 'help' }];
-  if (has(/ (animate|bring (it|this|my \w+|the \w+)? ?to life|make it (move|dance)|come alive) /)) return [{ type: 'animate' }];
+  if (has(/ (animate|breathe|bring (it|this|my \w+|the \w+)? ?to life|make it (move|dance)|come alive) /)) return [{ type: 'animate' }];
   if (has(/^ stop( (it|moving|animating|the animation))? $/)) return [{ type: 'stop' }];
   if (has(/ redo /)) return [{ type: 'redo' }];
   if (has(/ (undo|go back|oops|take that back) /)) return [{ type: 'undo' }];
   if (has(/ (clear|start over|erase everything|wipe|clean) /)) return [{ type: 'clear' }];
   if (has(/ (save|download) /)) return [{ type: 'save' }];
-  if (has(/ next (page|picture|one) /)) return [{ type: 'page', step: 1 }];
+  if (has(/ (next|another) (page|picture|one) /)) return [{ type: 'page', step: 1 }];
   if (has(/ (previous|last) (page|picture|one) /)) return [{ type: 'page', step: -1 }];
   const cat = CATEGORIES.find((c) => t.includes(` ${c} `) || t.includes(` ${c.slice(0, -1)} `));
   if (has(/ (show|open|see|pick)\b/) && (cat || has(/ (gallery|pages|pictures) /))) return [{ type: 'gallery', cat }];

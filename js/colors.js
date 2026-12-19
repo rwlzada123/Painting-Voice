@@ -18,8 +18,35 @@ const EXTRA = [
   ['dark gray', '#55514c'], ['light grey', '#cfcbc5'], ['dark grey', '#55514c'], ['lilac', '#c8a2c8'], ['skin', '#f1c9a5'],
 ];
 
-const NAMES = [...PALETTE, ...EXTRA].sort((a, b) => b[0].length - a[0].length);
+// ---------- custom colors (saved in the browser) ----------
+const CUSTOM_KEY = 'custom-colors';
+let custom = loadCustom();
+let NAMES = [];
 
+function loadCustom() {
+  try { return JSON.parse(localStorage.getItem(CUSTOM_KEY)) || []; } catch { return []; }
+}
+
+function rebuildNames() {
+  // Custom colors come first, so they win over built-in colors of the same length.
+  NAMES = [...custom, ...PALETTE, ...EXTRA].sort((a, b) => b[0].length - a[0].length);
+}
+rebuildNames();
+
+export function getCustomColors() { return custom; }
+
+export function addCustomColor(name, hex) {
+  name = name.trim().toLowerCase();
+  custom = custom.filter(([n]) => n !== name); // same name again = replace the old one
+  custom.push([name, hex]);
+  localStorage.setItem(CUSTOM_KEY, JSON.stringify(custom));
+  rebuildNames();
+} 
+export function removeCustomColor(name) {
+  custom = custom.filter(([n]) => n !== name.trim().toLowerCase());
+  localStorage.setItem(CUSTOM_KEY, JSON.stringify(custom));
+  rebuildNames();
+}
 // Finds a color name inside spoken text, e.g. "change color to light blue".
 export function findColor(text) {
   for (const [name, hex] of NAMES) {
@@ -30,6 +57,10 @@ export function findColor(text) {
 
 // The closest named color, for showing "Color: sky blue".
 export function nameOf(hex) {
+  // Custom colors only match the exact color you saved.
+  const exact = custom.find(([, h]) => h.toLowerCase() === hex.toLowerCase());
+  if (exact) return exact[0];
+
   const [r, g, b] = hexToRgb(hex);
   let best = null, bestD = Infinity;
   for (const [name, h] of [...PALETTE, ...EXTRA]) {

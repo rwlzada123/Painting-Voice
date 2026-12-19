@@ -1,11 +1,11 @@
 // main.js: connects the screen, the painter, the pages and the voice.
 import { pages, CATEGORIES, buildPage } from './pages/catalog.js';
 import { Painter, savePNG } from './painter.js';
-import { PALETTE, nameOf, suggest, shade } from './colors.js';
 import { parseCommand } from './commands.js';
 import { listenOnce, speechSupported, beep } from './voice.js';
 import { WakeWordListener } from './wakeword.js';
-import { bringToLife } from './animate.js';
+import { bringToLife } from './animate.js'; 
+import { PALETTE, nameOf, suggest, shade, addCustomColor, getCustomColors } from './colors.js';
 
 const $ = (sel) => document.querySelector(sel);
 const stage = $('#stage');
@@ -146,7 +146,25 @@ $('#palette').replaceChildren(...PALETTE.map(([name, hex]) => {
   b.setAttribute('aria-label', name);
   b.onclick = () => setColor(hex, name);
   return b;
-}));
+})); 
+function renderMyColors() {
+  $('#my-colors').replaceChildren(...getCustomColors().map(([name, hex]) => {
+    const b = document.createElement('button');
+    b.className = 'swatch';
+    b.style.background = hex;
+    b.dataset.hex = hex;
+    b.title = name;
+    b.setAttribute('aria-label', name);
+    b.onclick = () => setColor(hex, name);
+        b.oncontextmenu = (e) => {
+      e.preventDefault(); // right-click a saved swatch to delete it
+      removeCustomColor(name);
+      renderMyColors();
+      setColor(painter.color);
+    };
+    return b;
+  }));
+}
 
 document.querySelectorAll('.tool').forEach((b) => { b.onclick = () => setTool(b.dataset.tool); });
 $('#size').oninput = (e) => setSize(+e.target.value);
@@ -219,8 +237,8 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'b') setTool('brush');
   else if (k === 'e') setTool('eraser');
   else if (k === 'f') setTool('fill');
-  else if (k === '[') setSize(painter.size - 4);
-  else if (k === ']') setSize(painter.size + 4);
+  else if (k === '-') setSize(painter.size - 4);
+  else if (k === '+') setSize(painter.size + 4);
 });
 
 // ===================== voice =====================
@@ -309,7 +327,18 @@ async function listenForCommand() {
 // Runs one action and returns a few words describing what happened.
 function run(a) {
   switch (a.type) {
-    case 'color': return setColor(a.hex, a.name);
+    case 'color': return setColor(a.hex, a.name); 
+    case 'saveColor':
+      addCustomColor(a.name, painter.color);
+      renderMyColors();
+      setColor(painter.color, a.name);
+      return `saved this color as "${a.name}"`; 
+    case 'forgetColor':
+      removeCustomColor(a.name);
+      renderMyColors();
+      setColor(painter.color); // refreshes the displayed name
+      return `forgot the color "${a.name}"`;
+    case 'badName': return 'I didn\'t catch a name. Try "save this color as sunset"';
     case 'shade': return setColor(shade(painter.color, a.amount));
     case 'size': return setSize(a.value);
     case 'sizeBy': return setSize(painter.size + a.step);
@@ -347,7 +376,7 @@ function speechProblem(code) {
     network: 'Speech to text needs an internet connection.',
     'audio-capture': 'No microphone was found.',
     aborted: 'Stopped listening.',
-  }[code] || `Speech problem: ${code}`;
+  }[code] || `Speech problem: ${code}`; 
 }
 
 // ===================== start =====================
