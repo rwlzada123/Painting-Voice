@@ -2,7 +2,23 @@
 // Each part says how it moves in its data-* attributes (see moving() in pages/svg.js).
 // The user's paint is inside those groups, so the colors move along with the drawing.
 
+import { playEffect, chime } from './sounds.js';
+
 const DURATION = 6; // seconds
+
+// Counts how many "beats" a part has made so far. When the count goes up, the part
+// has just landed / swung / flapped, so its sound plays (see sounds.js).
+const BEATS = {
+  hop: (p, t) => Math.floor(p.speed * t + p.phase / Math.PI), // every landing
+  swing: (p, t) => Math.floor((2 * Math.PI * p.speed * t + p.phase) / Math.PI), // every change of direction
+  flap: (p, t) => Math.floor(p.speed * t + p.phase / (2 * Math.PI)),
+  spin: (p) => Math.floor(p.angle / 360), // every full turn
+  bob: (p, t) => Math.floor((2 * Math.PI * p.speed * t + p.phase) / (2 * Math.PI)),
+  drift: (p, t) => Math.floor((2 * Math.PI * p.speed * t + p.phase) / (2 * Math.PI)),
+  pulse: (p, t) => Math.floor((2 * Math.PI * p.speed * t + p.phase) / (2 * Math.PI)),
+  dance: (p, t) => Math.floor((2 * Math.PI * p.speed * t + p.phase) / Math.PI), // every bounce
+  flicker: (p, t) => Math.floor(p.speed * t * 2),
+};
 
 export function bringToLife(svg, { onDone } = {}) {
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -17,6 +33,7 @@ export function bringToLife(svg, { onDone } = {}) {
     speed: +el.dataset.speed,
     phase: +el.dataset.phase,
     angle: 0,
+    beat: null,
   }));
 
   let start = null, last = null, frame = 0, stopped = false;
@@ -29,9 +46,16 @@ export function bringToLife(svg, { onDone } = {}) {
     last = now;
     // Ease in over 0.5 s and out over the last 0.8 s so parts start and stop smoothly.
     const ease = Math.max(0, Math.min(1, t / 0.5, (length - t) / 0.8));
-    for (const p of parts) p.el.setAttribute('transform', transformFor(p, t, dt, ease));
+    for (const p of parts) {
+      p.el.setAttribute('transform', transformFor(p, t, dt, ease));
+      const n = BEATS[p.type]?.(p, t);
+      if (n !== undefined) {
+        if (p.beat !== null && n !== p.beat && ease > 0.15) playEffect(p.type, ease);
+        p.beat = n;
+      }
+    }
     if (t < length) frame = requestAnimationFrame(tick);
-    else finish();
+    else { chime('end'); finish(); }
   }
 
   function finish() {
@@ -41,6 +65,7 @@ export function bringToLife(svg, { onDone } = {}) {
     if (onDone) onDone();
   }
 
+  chime('start');
   frame = requestAnimationFrame(tick);
   return finish; // call this to stop early
 }

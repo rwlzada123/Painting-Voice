@@ -8,6 +8,7 @@ import { bringToLife } from './animate.js';
 import { PALETTE, nameOf, suggest, shade, addCustomColor, removeCustomColor, getCustomColors, reloadCustom } from './colors.js';
 import { AVATARS, listProfiles, getActive, setActive, createProfile, deleteProfile, userGet, userSet } from './accounts.js';
 import { startTour } from './onboarding.js';
+import { setMuted, isMuted } from './sounds.js';
 
 const $ = (sel) => document.querySelector(sel);
 const stage = $('#stage');
@@ -24,6 +25,7 @@ const state = {
   stopAnim: null,
   galleryCat: 'Dolls',
   attaching: false,
+  wakePaused: false,
 };
 
 const painter = new Painter(stage, { onChange: onPaintChange });
@@ -244,6 +246,23 @@ $('#animate').onclick = () => (state.stopAnim ? stopAnimation() : animate());
 $('#help').onclick = () => $('#help-sheet').showModal();
 $('#replay-tour').onclick = () => { $('#help-sheet').close(); runTour(); };
 
+// ===================== sound on/off (remembered for each painter) =====================
+
+function syncSoundButton() {
+  const on = !isMuted();
+  $('#sound-toggle').textContent = on ? 'Sound: on' : 'Sound: off';
+  $('#sound-toggle').setAttribute('aria-pressed', String(on));
+}
+
+function setSound(on) {
+  setMuted(!on);
+  userSet('muted', !on);
+  syncSoundButton();
+  return `sound ${on ? 'on' : 'off'}`;
+}
+
+$('#sound-toggle').onclick = () => setSound(isMuted());
+
 function refreshButtons() {
   $('#undo').disabled = !painter.canUndo;
   $('#redo').disabled = !painter.canRedo;
@@ -263,6 +282,8 @@ function animate() {
   painter.enabled = false;
   stage.classList.add('alive');
   $('#animate').textContent = 'Stop';
+  // The wake word listener sleeps while sounds play, so it can't mistake them for speech.
+  if (!isMuted() && wake && wake.running && !listening) { wake.pause(); state.wakePaused = true; }
   state.stopAnim = bringToLife(svg, { onDone: endAnimation });
   return 'bringing it to life';
 }
@@ -276,6 +297,10 @@ function endAnimation() {
   painter.enabled = true;
   stage.classList.remove('alive');
   $('#animate').textContent = 'Bring it to life';
+  if (state.wakePaused) {
+    state.wakePaused = false;
+    if (wake && wake.running && !listening) wake.resume();
+  }
 }
 
 // ===================== brush ring that follows the pointer =====================
@@ -397,6 +422,8 @@ function loadProfile() {
   $('#who-avatar').textContent = me.avatar;
   $('#who-name').textContent = me.name;
   renderMyColors();
+  setMuted(userGet('muted', false));
+  syncSoundButton();
   setSize(18);
   setColor('#e23b3b', 'red');
   setTool('brush');
@@ -523,6 +550,7 @@ function run(a) {
       setColor(painter.color); // refreshes the displayed name
       return `forgot the color "${a.name}"`;
     case 'badName': return 'I didn\'t catch a name. Try "save this color as sunset"';
+    case 'sound': return setSound(a.on);
     case 'shade': return setColor(shade(painter.color, a.amount));
     case 'size': return setSize(a.value);
     case 'sizeBy': return setSize(painter.size + a.step);

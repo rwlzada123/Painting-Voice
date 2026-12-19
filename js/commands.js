@@ -32,6 +32,8 @@ export function parseCommand(raw) {
   }
 
   // Commands that stand alone.
+  if (has(/ (unmute|sound on|sounds on|turn the sound on) /)) return [{ type: 'sound', on: true }];
+  if (has(/ (mute|be quiet|silence|sound off|sounds off|turn the sound off) /)) return [{ type: 'sound', on: false }];
   if (has(/ (help|what can i say|commands) /)) return [{ type: 'help' }];
   if (has(/ (animate|breathe|bring (it|this|my \w+|the \w+)? ?to life|make it (move|dance)|come alive) /)) return [{ type: 'animate' }];
   if (has(/^ stop( (it|moving|animating|the animation))? $/)) return [{ type: 'stop' }];
