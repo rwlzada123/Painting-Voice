@@ -34,6 +34,12 @@ export function parseCommand(raw) {
   // Commands that stand alone.
   if (has(/ (unmute|sound on|sounds on|turn the sound on) /)) return [{ type: 'sound', on: true }];
   if (has(/ (mute|be quiet|silence|sound off|sounds off|turn the sound off) /)) return [{ type: 'sound', on: false }];
+  // Picture ideas: "suggest a picture", "what should I draw". (Before the color-suggestion rule below.)
+  if (has(/ (suggest|recommend)( me)?( a| some| another)? (picture|pictures|drawing|drawings|page|pages) /)
+    || has(/ what (should|can) i (draw|paint|color|colour) /)
+    || has(/ (picture|drawing) (ideas|suggestions) /)) return [{ type: 'suggestPictures' }];
+  // The tutorial: "show tutorial", "take the tour".
+  if (has(/ (tutorial|walkthrough) /) || has(/ (show|start|play|replay|take|give)( me)?( the| a)? tour /)) return [{ type: 'tutorial' }];
   if (has(/ (help|what can i say|commands) /)) return [{ type: 'help' }];
   if (has(/ (animate|breathe|bring (it|this|my \w+|the \w+)? ?to life|make it (move|dance)|come alive) /)) return [{ type: 'animate' }];
   if (has(/^ stop( (it|moving|animating|the animation))? $/)) return [{ type: 'stop' }];
@@ -47,7 +53,7 @@ export function parseCommand(raw) {
   if (has(/ (show|open|see|pick)\b/) && (cat || has(/ (gallery|pages|pictures) /))) return [{ type: 'gallery', cat }];
 
   // Using a suggestion: "use number two", "pick the opposite", "use suggestion 3".
-  if (has(/ (use|pick|choose|take|apply|try) /) && has(/ (suggestion|number|option|opposite|complement|first|second|third|fourth|fifth) /)) {
+  if (has(/ (use|pick|choose|take|apply|try|open) /) && has(/ (suggestion|number|option|opposite|complement|first|second|third|fourth|fifth) /)) {
     if (has(/ (opposite|complement) /)) return [{ type: 'useSuggestion', index: 0 }];
     const n = numberIn(t);
     if (n) return [{ type: 'useSuggestion', index: n - 1 }];
@@ -69,7 +75,7 @@ export function parseCommand(raw) {
   }
 
   if (has(/ (eraser|erase|rubber) /)) out.push({ type: 'tool', tool: 'eraser' });
-  else if (has(/ (fill|bucket) /)) out.push({ type: 'tool', tool: 'fill' });
+  else if (has(/ (fill|bucket|change the mode to fill) /)) out.push({ type: 'tool', tool: 'fill' });
   else if (has(/ (brush|pen|pencil|draw|paint mode|marker|crayon) /) && !out.some((a) => a.type.startsWith('size'))) {
     out.push({ type: 'tool', tool: 'brush' });
   }

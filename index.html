@@ -9,6 +9,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Patrick+Hand&display=swap">
+  <!-- Reading fonts for the Settings box. Separate links, so one failing can't break the others. -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Comic+Neue&display=swap">
   <link rel="stylesheet" href="css/style.css">
 
   <!-- ONNX Runtime runs the openWakeWord models in the browser -->
@@ -19,15 +23,19 @@
   <header class="topbar">
     <h1 class="title">Coloring Book</h1>
     <button id="open-gallery" class="btn">Pages</button>
+    <button id="picture-ideas" class="btn">Picture ideas</button>
     <p id="page-name" class="page-name"></p>
     <span class="grow"></span>
     <button id="animate" class="btn btn-main">Bring it to life</button>
     <button id="save" class="btn">Save picture</button>
-    <button id="sound-toggle" class="btn" aria-pressed="true">Sound: on</button>
-    <button id="who" class="btn who" aria-label="Switch painter">
-      <span id="who-avatar" aria-hidden="true"></span>
-      <span id="who-name"></span>
-    </button>
+    <span class="me">
+      <button id="sound-toggle" class="btn" aria-pressed="true">Sound: on</button>
+      <button id="settings-open" class="btn">Settings</button>
+      <button id="who" class="btn who" aria-label="Switch painter">
+        <span id="who-avatar" aria-hidden="true"></span>
+        <span id="who-name"></span>
+      </button>
+    </span>
   </header>
 
   <main class="desk">
@@ -79,13 +87,14 @@
     <span id="voice-light" class="light" data-state="off" aria-hidden="true"></span>
     <p id="voice-status" class="voice-status" aria-live="polite">Voice is off.</p>
     <button id="help" class="btn btn-quiet">What can I say?</button>
+    <button id="replay-tour" class="btn btn-quiet">Show tutorial</button>
   </footer>
 
   <dialog id="gallery" class="sheet">
     <div class="sheet-head">
       <h2>Pick a page</h2>
       <div id="tabs" class="tabs" role="tablist"></div>
-      <button class="btn" data-close>Close</button>
+      <button class="btn x" data-close aria-label="Close">✕</button>
     </div>
     <div id="grid" class="grid"></div>
   </dialog>
@@ -93,7 +102,7 @@
   <dialog id="help-sheet" class="sheet narrow">
     <div class="sheet-head">
       <h2>Voice commands</h2>
-      <button class="btn" data-close>Close</button>
+      <button class="btn x" data-close aria-label="Close">✕</button>
     </div>
     <p>Say <b>"Hey Jarvis"</b>, wait for the beep, then say one command.
       Or press <b>Speak a command</b> and talk right away.</p>
@@ -109,17 +118,60 @@
       <tr><td>Fix mistakes</td><td>"undo", "redo", "clear the page"</td></tr>
       <tr><td>Animate</td><td>"bring it to life", "animate my painting", "stop"</td></tr>
       <tr><td>Sound</td><td>"mute", "sound on"</td></tr>
+      <tr><td>Picture ideas</td><td>"suggest a picture", "what should I draw", then "use number two"</td></tr>
+      <tr><td>Tutorial</td><td>"show tutorial", "take the tour"</td></tr>
       <tr><td>Pages</td><td>"next page", "previous page", "show me the animals"</td></tr>
       <tr><td>Keep it</td><td>"save picture"</td></tr>
     </table>
     <p class="hint">Keyboard: B brush, E eraser, F fill, - and + brush size, Ctrl+Z undo, Ctrl+Y redo.</p>
-    <button id="replay-tour" class="btn btn-quiet">Show the tour again</button>
+  </dialog>
+
+  <dialog id="settings" class="sheet narrow">
+    <div class="sheet-head">
+      <h2>Settings</h2>
+      <button class="btn x" data-close aria-label="Close">✕</button>
+    </div>
+    <fieldset class="pref">
+      <legend>Letters</legend>
+      <div class="chips">
+        <label class="chip"><input type="radio" name="font" value="hand" checked><span data-f="hand">Handwriting</span></label>
+        <label class="chip"><input type="radio" name="font" value="lexend"><span data-f="lexend">Easy reading</span></label>
+        <label class="chip"><input type="radio" name="font" value="hyper"><span data-f="hyper">Extra clear</span></label>
+        <label class="chip"><input type="radio" name="font" value="comic"><span data-f="comic">Comic</span></label>
+        <label class="chip" id="font-dyslexic"><input type="radio" name="font" value="dyslexic"><span data-f="dyslexic">OpenDyslexic</span></label>
+      </div>
+    </fieldset>
+    <fieldset class="pref">
+      <legend>Size of letters</legend>
+      <div class="chips">
+        <label class="chip"><input type="radio" name="size" value="normal" checked><span>Normal</span></label>
+        <label class="chip"><input type="radio" name="size" value="large"><span>Large</span></label>
+        <label class="chip"><input type="radio" name="size" value="xlarge"><span>Extra large</span></label>
+      </div>
+    </fieldset>
+    <fieldset class="pref">
+      <legend>Spacing</legend>
+      <div class="chips">
+        <label class="chip"><input type="radio" name="space" value="normal" checked><span>Normal</span></label>
+        <label class="chip"><input type="radio" name="space" value="roomy"><span>Roomy</span></label>
+      </div>
+    </fieldset>
+    <p class="hint">These are saved just for you.</p>
+  </dialog>
+
+  <dialog id="picks" class="sheet picks">
+    <div class="sheet-head">
+      <h2>Try one of these!</h2>
+      <button id="picks-more" class="btn">Show different ones</button>
+      <button class="btn x" data-close aria-label="Close">✕</button>
+    </div>
+    <div id="picks-grid" class="grid"></div>
   </dialog>
 
   <dialog id="profiles" class="sheet narrow" data-lock>
     <div class="sheet-head">
       <h2>Who's painting?</h2>
-      <button id="profiles-cancel" class="btn" data-close hidden>Close</button>
+      <button id="profiles-cancel" class="btn x" data-close aria-label="Close" hidden>✕</button>
     </div>
     <p id="profiles-intro"></p>
     <div id="profile-list" class="profile-list"></div>
@@ -128,11 +180,22 @@
       <label for="new-name">Name <input id="new-name" type="text" maxlength="16" autocomplete="off" required></label>
       <p class="pick-label" id="avatar-label">Pick a picture</p>
       <div id="avatar-pick" class="avatar-pick" role="group" aria-labelledby="avatar-label"></div>
+      <fieldset class="pref">
+        <legend>What do you like to paint most?</legend>
+        <div class="chips">
+          <label class="chip"><input type="radio" name="pref" value="Dolls" required><span>👧 Dolls</span></label>
+          <label class="chip"><input type="radio" name="pref" value="Animals"><span>🐶 Animals</span></label>
+          <label class="chip"><input type="radio" name="pref" value="Flowers"><span>🌸 Flowers</span></label>
+          <label class="chip"><input type="radio" name="pref" value="Scenes"><span>🏰 Scenes</span></label>
+          <label class="chip"><input type="radio" name="pref" value=""><span>🤷 Not sure yet</span></label>
+        </div>
+      </fieldset>
       <button class="btn btn-main" type="submit">Start painting</button>
     </form>
   </dialog>
 
   <dialog id="tour" class="tour" data-lock aria-labelledby="tour-title">
+    <button id="tour-x" class="btn x" aria-label="Skip the tour">✕</button>
     <h2 id="tour-title"></h2>
     <p id="tour-text"></p>
     <div class="tour-foot">

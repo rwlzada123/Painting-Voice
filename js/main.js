@@ -9,6 +9,7 @@ import { PALETTE, nameOf, suggest, shade, addCustomColor, removeCustomColor, get
 import { AVATARS, listProfiles, getActive, setActive, createProfile, deleteProfile, userGet, userSet } from './accounts.js';
 import { startTour } from './onboarding.js';
 import { setMuted, isMuted } from './sounds.js';
+import { pickThree, countsFromArt } from './recommend.js';
 
 const $ = (sel) => document.querySelector(sel);
 const stage = $('#stage');
@@ -20,6 +21,8 @@ const WAKE_PHRASE = 'Hey Jarvis';
 const state = {
   pageId: null,
   open: new Map(), // pages opened this session: id -> { svg, history }
+  counts: {}, // how many paintings were started in each kind (Dolls, Animals, ...)
+  picks: [], // the 3 pictures being suggested
   art: {}, // saved paint for the current painter: pageId -> one string per paint layer
   suggestions: [],
   stopAnim: null,
@@ -57,11 +60,21 @@ function saveArt() {
   const entry = state.open.get(state.pageId);
   if (!entry || !getActive()) return;
   const layers = [...entry.svg.querySelectorAll('.paint')].map((p) => p.innerHTML);
+  const hadPaint = !!state.art[state.pageId];
   if (layers.every((s) => !s)) delete state.art[state.pageId];
   else state.art[state.pageId] = layers;
+  if (!hadPaint && state.art[state.pageId]) countPainting(state.pageId); // a new painting was started
   if (!userSet('art', state.art)) {
     setVoice('error', 'Your last changes could not be saved because the browser storage is full.');
   }
+}
+
+// Adds one to the count for this kind of picture (used for picture ideas).
+function countPainting(id) {
+  const info = pages.find((p) => p.id === id);
+  if (!info) return;
+  state.counts[info.cat] = (state.counts[info.cat] || 0) + 1;
+  userSet('counts', state.counts);
 }
 
 // Puts saved paint back into a freshly built page.
@@ -112,6 +125,13 @@ function stepPage(step) {
 
 const gallery = $('#gallery');
 
+// A small picture of a page, showing the painter's colors if they have painted it.
+function thumbnail(id) {
+  const painted = state.art[id] ? getEntry(id) : state.open.get(id);
+  const markup = painted ? new XMLSerializer().serializeToString(painted.svg) : buildPage(id);
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(markup);
+}
+
 function showGallery(cat = state.galleryCat) {
   state.galleryCat = cat;
   $('#tabs').replaceChildren(...CATEGORIES.map((c) => {
@@ -130,9 +150,7 @@ function showGallery(cat = state.galleryCat) {
     img.alt = '';
     img.loading = 'lazy';
     // Pages you've painted show your colors; others show the blank page.
-    const painted = state.art[p.id] ? getEntry(p.id) : state.open.get(p.id);
-    const markup = painted ? new XMLSerializer().serializeToString(painted.svg) : buildPage(p.id);
-    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(markup);
+    img.src = thumbnail(p.id);
     const label = document.createElement('span');
     label.textContent = p.title;
     card.append(img, label);
@@ -148,6 +166,53 @@ document.querySelectorAll('dialog [data-close]').forEach((b) => { b.onclick = ()
 document.querySelectorAll('dialog').forEach((d) => d.addEventListener('click', (e) => {
   if (e.target === d && !d.hasAttribute('data-lock')) d.close();
 }));
+
+// ===================== picture ideas =====================
+
+const picksDialog = $('#picks');
+
+// Suggests 3 pictures: 2 of the kind this painter likes and 1 of a different kind.
+function showPicks() {
+  const me = getActive();
+  state.picks = pickThree({
+    pages,
+    categories: CATEGORIES,
+    counts: state.counts,
+    pref: me ? me.pref ?? null : null,
+    painted: new Set(Object.keys(state.art)),
+    currentId: state.pageId,
+  });
+  $('#picks-grid').replaceChildren(...state.picks.map(({ page, kind }, i) => {
+    const card = document.createElement('button');
+    card.className = 'card';
+    const img = document.createElement('img');
+    img.alt = '';
+    img.src = thumbnail(page.id);
+    const label = document.createElement('span');
+    label.textContent = `${i + 1}. ${page.title}`;
+    card.append(img, label);
+    if (kind === 'new') {
+      const tag = document.createElement('small');
+      tag.className = 'tag';
+      tag.textContent = 'Something new!';
+      card.append(tag);
+    }
+    card.onclick = () => openPick(i);
+    return card;
+  }));
+  if (!picksDialog.open) picksDialog.showModal();
+  return `${state.picks.length} picture ideas. Say "use number 1" to open one`;
+}
+
+function openPick(i) {
+  const pick = state.picks[i];
+  if (!pick) return `there is no number ${i + 1}`;
+  picksDialog.close();
+  openPage(pick.page.id);
+  return `opened "${pick.page.title}"`;
+}
+
+$('#picks-more').onclick = showPicks;
 
 // ===================== tools, size, colors =====================
 
@@ -241,10 +306,11 @@ $('#undo').onclick = () => painter.undo();
 $('#redo').onclick = () => painter.redo();
 $('#clear').onclick = () => painter.clearAll();
 $('#open-gallery').onclick = () => showGallery();
+$('#picture-ideas').onclick = showPicks;
 $('#save').onclick = savePicture;
 $('#animate').onclick = () => (state.stopAnim ? stopAnimation() : animate());
 $('#help').onclick = () => $('#help-sheet').showModal();
-$('#replay-tour').onclick = () => { $('#help-sheet').close(); runTour(); };
+$('#replay-tour').onclick = () => runTour();
 
 // ===================== sound on/off (remembered for each painter) =====================
 
@@ -341,7 +407,7 @@ function showProfiles() {
   $('#profiles-cancel').hidden = !getActive(); // a painter must be chosen first
   renderProfileList();
   renderAvatarPicker();
-  $('#new-name').value = '';
+  $('#new-profile').reset();
   if (!profilesDialog.open) profilesDialog.showModal();
 }
 
@@ -417,10 +483,13 @@ function loadProfile() {
   reloadCustom();
   state.open.clear();
   state.art = userGet('art', {});
+  state.counts = userGet('counts', null) || countsFromArt(state.art, pages);
+  state.picks = [];
   state.suggestions = [];
   $('#suggestions').replaceChildren();
   $('#who-avatar').textContent = me.avatar;
   $('#who-name').textContent = me.name;
+  applyLook(userGet('look', null) || DEFAULT_LOOK);
   renderMyColors();
   setMuted(userGet('muted', false));
   syncSoundButton();
@@ -446,11 +515,52 @@ $('#new-profile').onsubmit = (e) => {
   const name = $('#new-name').value.trim();
   if (!name) return;
   flushSave();
-  chooseProfile(createProfile(name, pickedAvatar).id);
+  const pref = document.querySelector('#new-profile input[name="pref"]:checked')?.value || null;
+  chooseProfile(createProfile(name, pickedAvatar, pref).id);
 };
 $('#who').onclick = showProfiles;
 // Escape can't close the "Who's painting?" box until a painter is chosen.
 profilesDialog.addEventListener('cancel', (e) => { if (!getActive()) e.preventDefault(); });
+
+// ===================== reading settings (letters, size, spacing) =====================
+
+const DEFAULT_LOOK = { font: 'hand', size: 'normal', space: 'normal' };
+let look = { ...DEFAULT_LOOK };
+
+function applyLook(next, save = true) {
+  look = { ...DEFAULT_LOOK, ...next };
+  const root = document.documentElement;
+  root.dataset.font = look.font;
+  root.dataset.size = look.size;
+  root.dataset.space = look.space;
+  document.querySelectorAll('#settings input').forEach((i) => { i.checked = look[i.name] === i.value; });
+  if (save) {
+    userSet('look', look);
+    localStorage.setItem('cb:last-look', JSON.stringify(look)); // also used on the "Who's painting?" screen
+  }
+}
+
+function lastLook() {
+  try { return JSON.parse(localStorage.getItem('cb:last-look')) || DEFAULT_LOOK; } catch { return DEFAULT_LOOK; }
+}
+
+$('#settings-open').onclick = () => $('#settings').showModal();
+$('#settings').addEventListener('change', (e) => {
+  if (e.target.name) applyLook({ ...look, [e.target.name]: e.target.value });
+});
+
+// Keeps the page as large as fits, whatever size the top and bottom bars are.
+function fitPaper() {
+  const bars = $('.topbar').offsetHeight + $('.voicebar').offsetHeight;
+  document.documentElement.style.setProperty('--chrome', `${bars + 74}px`);
+}
+const barWatcher = new ResizeObserver(fitPaper);
+barWatcher.observe($('.topbar'));
+barWatcher.observe($('.voicebar'));
+
+// OpenDyslexic needs a font file in the "fonts" folder. Hide the choice if it isn't there.
+const hideDyslexic = () => { $('#font-dyslexic').hidden = true; };
+document.fonts.load('16px OpenDyslexic').then((faces) => { if (!faces.length) hideDyslexic(); }).catch(hideDyslexic);
 
 // ===================== voice =====================
 
@@ -551,12 +661,14 @@ function run(a) {
       return `forgot the color "${a.name}"`;
     case 'badName': return 'I didn\'t catch a name. Try "save this color as sunset"';
     case 'sound': return setSound(a.on);
+    case 'tutorial': runTour(); return 'starting the tutorial';
     case 'shade': return setColor(shade(painter.color, a.amount));
     case 'size': return setSize(a.value);
     case 'sizeBy': return setSize(painter.size + a.step);
     case 'tool': return setTool(a.tool);
     case 'suggest': return showSuggestions();
-    case 'useSuggestion': return useSuggestion(a.index);
+    case 'useSuggestion': return picksDialog.open ? openPick(a.index) : useSuggestion(a.index);
+    case 'suggestPictures': return showPicks();
     case 'undo': return painter.undo() ? 'undone' : 'nothing to undo';
     case 'redo': return painter.redo() ? 'redone' : 'nothing to redo';
     case 'clear': return painter.clearAll() ? 'page cleared (say "undo" to get it back)' : 'the page is already clear';
@@ -593,5 +705,6 @@ function speechProblem(code) {
 
 // ===================== start =====================
 
+applyLook(lastLook(), false);
 if (getActive()) loadProfile();
 else showProfiles(); // first visit, or nobody picked yet

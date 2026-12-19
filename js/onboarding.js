@@ -6,9 +6,11 @@ let endCurrent = null; // lets a new tour end an old one that is still open
 
 function buildSteps(name, wake) {
   return [
-    { place: 'center', title: `Hi ${name}!`, text: 'Welcome to your Coloring Book. Let\'s take a quick tour. It only takes a minute.' },
+    { place: 'center', title: `Hi ${name}!`, text: 'Welcome to your Coloring Book. Let\'s take a quick tour. It only takes a minute. (Press space/enter for next instruction)' },
     { target: '#open-gallery', place: 'bottom', title: 'Pick a picture',
       text: 'Press Pages to choose something to color: dolls, animals, flowers or scenes.' },
+    { target: '#picture-ideas', place: 'bottom', title: 'Not sure what to color?',
+      text: 'Press Picture ideas and we will suggest three pictures for you. You can also say "suggest a picture".' },
     { target: '.tools', place: 'right', title: 'Your tools',
       text: 'Brush paints, Eraser rubs out, and Fill colors a whole shape. Use the slider to make the brush bigger or smaller. Made a mistake? Press Undo.' },
     { target: '.colors', place: 'left', title: 'Your colors',
@@ -17,8 +19,10 @@ function buildSteps(name, wake) {
       text: `Press Turn on voice, then say "${wake}", wait for the beep, and say what you want. Try "make the brush bigger" or "change color to purple".` },
     { target: '#animate', place: 'bottom', title: 'Make it move',
       text: 'When your picture is ready, press Bring it to life to watch it move!' },
-    { place: 'center', title: 'Ready to paint!', last: 'Start painting',
-      text: 'Your pictures save by themselves, so they will be here next time. Press What can I say? any time to see all the voice commands.' },
+    { target: '#settings-open', place: 'bottom', title: 'Make the letters easy to read',
+      text: 'Press Settings to pick a different font, bigger letters, or roomier spacing. It saves just for you.' },
+    { place: 'center', title: 'Ready to paint!', last: 'Done',
+      text: 'Your pictures save by themselves, so they will be here next time. Press What can I say? any time to see all the voice commands, or Show tutorial to see this tour again.' },
   ];
 }
 
@@ -79,8 +83,9 @@ export function startTour({ name = 'friend', wakePhrase = 'Hey Jarvis', onDone =
       return d;
     }));
     const isLast = i === steps.length - 1;
-    back.hidden = i === 0;
-    skip.hidden = isLast;
+    // hidden buttons keep their space, so Next, Back and Skip never change places
+    back.style.visibility = i === 0 ? 'hidden' : 'visible';
+    skip.style.visibility = isLast ? 'hidden' : 'visible';
     next.textContent = isLast ? (s.last || 'Done') : 'Next';
     if (!box.open) box.show(); // not showModal: the page stays visible behind the box
     position(s.place, spot);
@@ -90,6 +95,7 @@ export function startTour({ name = 'friend', wakePhrase = 'Hey Jarvis', onDone =
   next.onclick = () => { if (i === steps.length - 1) finish(); else { i += 1; show(); } };
   back.onclick = () => { if (i > 0) { i -= 1; show(); } };
   skip.onclick = finish;
+  q('#tour-x').onclick = finish;
   box.onclose = finish; // pressing Escape also ends the tour
 
   endCurrent = finish;

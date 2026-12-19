@@ -48,12 +48,13 @@ export function setActive(id) {
   localStorage.setItem(ACTIVE_KEY, id);
 }
 
-export function createProfile(name, avatar) {
+export function createProfile(name, avatar, pref = null) {
   const profiles = listProfiles();
   const profile = {
     id: 'u' + Date.now().toString(36),
     name: name.trim().slice(0, 16) || 'Painter',
     avatar: avatar || AVATARS[0],
+    pref, // the kind of picture they like most (Dolls, Animals, ...) or null
   };
   // The very first painter keeps whatever was saved before accounts existed.
   if (!profiles.length) adoptOldData(profile.id);
