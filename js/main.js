@@ -9,6 +9,7 @@ import { PALETTE, nameOf, suggest, shade, addCustomColor, removeCustomColor, get
 import { AVATARS, listProfiles, getActive, setActive, createProfile, deleteProfile, userGet, userSet } from './accounts.js';
 import { startTour } from './onboarding.js';
 import { setMuted, isMuted } from './sounds.js';
+import { armMusic, setMusicMuted, setMusicDuck } from './music.js';
 import { pickThree, countsFromArt } from './recommend.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -314,6 +315,18 @@ $('#replay-tour').onclick = () => runTour();
 
 // ===================== sound on/off (remembered for each painter) =====================
 
+// Sound effects and the background music share one on/off switch.
+function applyMute(muted) {
+  setMuted(muted);
+  setMusicMuted(muted);
+}
+
+// The music gets quieter while the animation plays and much quieter while the app listens to the child.
+const duckFor = { anim: false, voice: false };
+function updateMusicLevel() {
+  setMusicDuck(duckFor.voice ? 0.25 : duckFor.anim ? 0.5 : 1);
+}
+
 function syncSoundButton() {
   const on = !isMuted();
   $('#sound-toggle').textContent = on ? 'Sound: on' : 'Sound: off';
@@ -321,7 +334,7 @@ function syncSoundButton() {
 }
 
 function setSound(on) {
-  setMuted(!on);
+  applyMute(!on);
   userSet('muted', !on);
   syncSoundButton();
   return `sound ${on ? 'on' : 'off'}`;
@@ -348,6 +361,8 @@ function animate() {
   painter.enabled = false;
   stage.classList.add('alive');
   $('#animate').textContent = 'Stop';
+  duckFor.anim = true;
+  updateMusicLevel();
   // The wake word listener sleeps while sounds play, so it can't mistake them for speech.
   if (!isMuted() && wake && wake.running && !listening) { wake.pause(); state.wakePaused = true; }
   state.stopAnim = bringToLife(svg, { onDone: endAnimation });
@@ -363,6 +378,8 @@ function endAnimation() {
   painter.enabled = true;
   stage.classList.remove('alive');
   $('#animate').textContent = 'Bring it to life';
+  duckFor.anim = false;
+  updateMusicLevel();
   if (state.wakePaused) {
     state.wakePaused = false;
     if (wake && wake.running && !listening) wake.resume();
@@ -491,7 +508,7 @@ function loadProfile() {
   $('#who-name').textContent = me.name;
   applyLook(userGet('look', null) || DEFAULT_LOOK);
   renderMyColors();
-  setMuted(userGet('muted', false));
+  applyMute(userGet('muted', false));
   syncSoundButton();
   setSize(18);
   setColor('#e23b3b', 'red');
@@ -622,11 +639,15 @@ async function listenForCommand() {
     return;
   }
   listening = true;
+  duckFor.voice = true;
+  updateMusicLevel();
   wake?.pause();
   beep();
   setVoice('listening', 'Listening...');
   const heard = await listenOnce({ onInterim: (t) => setVoice('listening', `Listening... "${t}"`) });
   listening = false;
+  duckFor.voice = false;
+  updateMusicLevel();
   if (wake?.running) wake.resume(); // start listening for the wake word again
 
   if (heard.error) {
@@ -705,6 +726,7 @@ function speechProblem(code) {
 
 // ===================== start =====================
 
+armMusic(); // the music starts on the first click
 applyLook(lastLook(), false);
 if (getActive()) loadProfile();
 else showProfiles(); // first visit, or nobody picked yet
