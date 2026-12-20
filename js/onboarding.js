@@ -10,23 +10,23 @@ const AUDIO_EXT = 'm4a';
 
 function buildSteps(name, wake) {
   return [
-    { place: 'center', title: `Hi ${name}!`, text: 'Welcome to your Coloring Book. Let\'s take a quick tour. It only takes a minute.' },
+    { place: 'center', title: `Hi ${name}!`, text: 'Welcome to your Coloring Book. Let\'s take a quick tour.' },
      { target: '.voicebar', place: 'top', title: 'Paint with your voice',
-      text: `This is Jarvis! He's your friend!Say "${wake}" to wake him up then ask him to do something for you. tap on or say "what can I say" to see all the sentences Jarvis understands` },
+      text: `This is Jarvis! He's your friend! Say "${wake}" to wake him up then ask him to do anything for you. tap on or say "what can I say" to see all the sentences Jarvis understands` },
     { target: '#open-gallery', place: 'bottom', title: 'Pick a picture',
-      text: 'Press Pages to choose something to color: dolls, animals, flowers or scenes or just ask Jarvis to show you the pages' },
+      text: 'Press Pages to choose something to color: dolls, animals, flowers or scenes' },
     { target: '#picture-ideas', place: 'bottom', title: 'Not sure what to color?',
-      text: 'Press Picture ideas or ask Jarvis to suggest a picture to see suggestions.' },
+      text: 'When you\'re unsure what to color press Picture ideas or ask Jarvis to suggest a picture for you.' },
     { target: '.tools', place: 'right', title: 'Your tools',
-      text: 'Brush paints, Eraser rubs out, and Fill colors a whole shape. Use the slider to make the brush bigger or smaller. Made a mistake? Press Undo.' },
+      text: 'Brush paints, Eraser rubs out, and Fill colors a whole shape. Use the slider to make the brush bigger or smaller. Made a mistake? Press or say Undo.' },
     { target: '.colors', place: 'left', title: 'Your colors',
       text: 'Tap a color to paint with it. Custom Color lets you pick any color you like. Colors you name and save show up under My colors.' },
     { target: '#animate', place: 'bottom', title: 'Make it move',
-      text: 'When your picture is ready, press Bring it to life to watch it move!' },
+      text: 'When your picture is ready, you can watch it move by saying or pressing "Bring it to life"!' },
     { target: '#settings-open', place: 'bottom', title: 'Make the letters easy to read',
-      text: 'Press Settings to pick a different font, bigger letters, or roomier spacing. It saves just for you.' },
+      text: 'Press Settings to pick a different font, bigger letters, or roomier spacing and Jarvis will remember it for you.' },
     { place: 'center', title: 'Ready to paint!', last: 'Done',
-      text: 'Your pictures save by themselves, so they will be here next time. Press What can I say? any time to see all the voice commands, or Show tutorial to see this tour again.' },
+      text: 'Your pictures save by themselves, so they will be here next time. Press What can I say? any time to see all the voice commands, or say "Show tutorial" to see this tour again.' },
   ];
 }
 
