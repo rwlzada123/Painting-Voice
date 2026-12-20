@@ -5,7 +5,7 @@
 const SRC = 'audios/bg_music.mp3';
 
 // How loud the music is, from 0 (silent) to 1 (full volume). Make it smaller for quieter music.
-const VOLUME = 0.15;
+const VOLUME = 0.13;
 
 let audio = null;
 let ctx = null;
