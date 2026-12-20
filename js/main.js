@@ -30,6 +30,7 @@ const state = {
   galleryCat: 'Dolls',
   attaching: false,
   wakePaused: false,
+  tourWakePaused: false,
 };
 
 const painter = new Painter(stage, { onChange: onPaintChange });
@@ -322,9 +323,9 @@ function applyMute(muted) {
 }
 
 // The music gets quieter while the animation plays and much quieter while the app listens to the child.
-const duckFor = { anim: false, voice: false };
+const duckFor = { anim: false, voice: false, tour: false };
 function updateMusicLevel() {
-  setMusicDuck(duckFor.voice ? 0.25 : duckFor.anim ? 0.5 : 1);
+  setMusicDuck(duckFor.voice || duckFor.tour ? 0.25 : duckFor.anim ? 0.5 : 1);
 }
 
 function syncSoundButton() {
@@ -523,6 +524,19 @@ function runTour() {
   startTour({
     name: me ? me.name : 'friend',
     wakePhrase: WAKE_PHRASE,
+    // While the tutorial voice talks: quiet the music, and let the wake word listener sleep
+    // (the voice says "Hey Jarvis" in one step, which would wake it).
+    onSpeak: (on) => {
+      duckFor.tour = on;
+      updateMusicLevel();
+      if (on && wake && wake.running && !listening && !state.wakePaused && !state.tourWakePaused) {
+        wake.pause();
+        state.tourWakePaused = true;
+      } else if (!on && state.tourWakePaused) {
+        state.tourWakePaused = false;
+        if (wake && wake.running && !listening && !state.wakePaused) wake.resume();
+      }
+    },
     onDone: () => userSet('toured', true),
   });
 }

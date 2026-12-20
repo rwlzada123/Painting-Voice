@@ -2,7 +2,7 @@
 // The file is audio/bg_music.mp3 (the audio folder sits next to index.html).
 // If the file is missing, the app simply stays quiet.
 
-const SRC = 'audio/bg_music.mp3';
+const SRC = 'audios/bg_music.mp3';
 
 // How loud the music is, from 0 (silent) to 1 (full volume). Make it smaller for quieter music.
 const VOLUME = 0.15;

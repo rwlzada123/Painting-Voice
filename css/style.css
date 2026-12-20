@@ -417,3 +417,7 @@ body { grid-template-columns: minmax(0, 1fr); }
 .chip span[data-f='hyper'] { font-family: 'Atkinson Hyperlegible', sans-serif; }
 .chip span[data-f='comic'] { font-family: 'Comic Neue', 'Comic Sans MS', cursive; }
 .chip span[data-f='dyslexic'] { font-family: 'OpenDyslexic', 'Comic Sans MS', sans-serif; }
+
+/* ---------- tour voice buttons ---------- */
+.tour-audio { display: flex; gap: 8px; margin: 0 0 12px; }
+.tour-audio .btn { font-size: calc(16px * var(--scale, 1)); padding: 1px 10px 2px; }

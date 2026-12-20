@@ -4,19 +4,23 @@
 
 let endCurrent = null; // lets a new tour end an old one that is still open
 
+// The spoken version of each step. Step 1 plays audios/inst1.m4a, step 2 plays audios/inst2.m4a, and so on.
+const AUDIO_FOLDER = 'audios';
+const AUDIO_EXT = 'm4a';
+
 function buildSteps(name, wake) {
   return [
-    { place: 'center', title: `Hi ${name}!`, text: 'Welcome to your Coloring Book. Let\'s take a quick tour. It only takes a minute. (Press space/enter for next instruction)' },
+    { place: 'center', title: `Hi ${name}!`, text: 'Welcome to your Coloring Book. Let\'s take a quick tour. It only takes a minute.' },
+     { target: '.voicebar', place: 'top', title: 'Paint with your voice',
+      text: `This is Jarvis! He's your friend!Say "${wake}" to wake him up then ask him to do something for you. tap on or say "what can I say" to see all the sentences Jarvis understands` },
     { target: '#open-gallery', place: 'bottom', title: 'Pick a picture',
-      text: 'Press Pages to choose something to color: dolls, animals, flowers or scenes.' },
+      text: 'Press Pages to choose something to color: dolls, animals, flowers or scenes or just ask Jarvis to show you the pages' },
     { target: '#picture-ideas', place: 'bottom', title: 'Not sure what to color?',
-      text: 'Press Picture ideas and we will suggest three pictures for you. You can also say "suggest a picture".' },
+      text: 'Press Picture ideas or ask Jarvis to suggest a picture to see suggestions.' },
     { target: '.tools', place: 'right', title: 'Your tools',
       text: 'Brush paints, Eraser rubs out, and Fill colors a whole shape. Use the slider to make the brush bigger or smaller. Made a mistake? Press Undo.' },
     { target: '.colors', place: 'left', title: 'Your colors',
       text: 'Tap a color to paint with it. Custom Color lets you pick any color you like. Colors you name and save show up under My colors.' },
-    { target: '.voicebar', place: 'top', title: 'Paint with your voice',
-      text: `Press Turn on voice, then say "${wake}", wait for the beep, and say what you want. Try "make the brush bigger" or "change color to purple".` },
     { target: '#animate', place: 'bottom', title: 'Make it move',
       text: 'When your picture is ready, press Bring it to life to watch it move!' },
     { target: '#settings-open', place: 'bottom', title: 'Make the letters easy to read',
@@ -26,7 +30,7 @@ function buildSteps(name, wake) {
   ];
 }
 
-export function startTour({ name = 'friend', wakePhrase = 'Hey Jarvis', onDone = () => {} } = {}) {
+export function startTour({ name = 'friend', wakePhrase = 'Hey Jarvis', onSpeak = () => {}, onDone = () => {} } = {}) {
   if (endCurrent) endCurrent();
 
   const box = document.getElementById('tour');
@@ -39,11 +43,46 @@ export function startTour({ name = 'friend', wakePhrase = 'Hey Jarvis', onDone =
   let spot = null;
   let finished = false;
 
+  // ----- the spoken steps -----
+  const hear = q('#tour-hear');
+  const voiceBtn = q('#tour-voice');
+  let voiceOn = localStorage.getItem('tour-voice') !== 'off'; // the child can turn the voice off
+  let player = null;
+  let speaking = false;
+
+  function setSpeaking(on) {
+    if (speaking !== on) { speaking = on; onSpeak(on); } // lets the app quiet the music while the voice talks
+  }
+
+  function stopVoice() {
+    if (player) { player.pause(); player = null; }
+    setSpeaking(false);
+  }
+
+  // Plays the clip for the current step. force = true plays it even if the voice is switched off.
+  function playVoice(force = false) {
+    stopVoice();
+    if (!voiceOn && !force) return;
+    const clip = new Audio(`${AUDIO_FOLDER}/inst${i + 1}.${AUDIO_EXT}`);
+    player = clip;
+    const done = () => { if (player === clip) { player = null; setSpeaking(false); } };
+    clip.onplaying = () => { if (player === clip) setSpeaking(true); };
+    clip.onended = done;
+    clip.onerror = done; // a missing clip: this step is just silent
+    clip.play().catch(done); // a blocked start: the "Hear it again" button still works
+  }
+
+  function showVoiceButton() {
+    voiceBtn.textContent = voiceOn ? 'Voice: on' : 'Voice: off';
+    voiceBtn.setAttribute('aria-pressed', String(voiceOn));
+  }
+
   function finish() {
     if (finished) return;
     finished = true;
     endCurrent = null;
     spot?.classList.remove('tour-spot');
+    stopVoice();
     if (box.open) box.close();
     onDone();
   }
@@ -90,13 +129,24 @@ export function startTour({ name = 'friend', wakePhrase = 'Hey Jarvis', onDone =
     if (!box.open) box.show(); // not showModal: the page stays visible behind the box
     position(s.place, spot);
     next.focus();
+    playVoice();
   }
 
   next.onclick = () => { if (i === steps.length - 1) finish(); else { i += 1; show(); } };
   back.onclick = () => { if (i > 0) { i -= 1; show(); } };
   skip.onclick = finish;
   q('#tour-x').onclick = finish;
-  box.onclose = finish; // pressing Escape also ends the tour
+  hear.onclick = () => playVoice(true);
+  voiceBtn.onclick = () => {
+    voiceOn = !voiceOn;
+    localStorage.setItem('tour-voice', voiceOn ? 'on' : 'off');
+    showVoiceButton();
+    if (voiceOn) playVoice(); else stopVoice();
+  };
+  showVoiceButton();
+  // Pressing Escape also ends the tour. (The check stops the "close" of an old tour from ending a new one
+  // that was started straight after it, for example by pressing Show tutorial during a tour.)
+  box.onclose = () => { if (!box.open) finish(); };
 
   endCurrent = finish;
   show();
