@@ -172,19 +172,43 @@ async function readBody(req, limit = 64 * 1024) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
 }
 
-async function serveFile(res, urlPath) {
+async function serveFile(req, res, urlPath) {
   const rel = decodeURIComponent(urlPath === '/' ? '/index.html' : urlPath);
   const file = path.resolve(ROOT, '.' + rel);
   const inside = file.startsWith(ROOT + path.sep);
   // Only the app's own files: no server code, settings, dependencies or hidden files.
   const hidden = /(^|[\\/])(\.|node_modules|server\.js|package(-lock)?\.json)/.test(path.relative(ROOT, file));
   if (!inside || hidden) return send(res, 404, 'Not found', 'text/plain');
+  let data;
   try {
     if (!(await stat(file)).isFile()) throw new Error('not a file');
-    send(res, 200, await readFile(file), TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream');
+    data = await readFile(file);
   } catch {
-    send(res, 404, 'Not found', 'text/plain');
+    return send(res, 404, 'Not found', 'text/plain');
   }
+  // "no-cache": the browser may keep a copy but checks for a newer one each time.
+  // "Accept-Ranges": lets the browser ask for part of a file. Audio needs this to jump
+  // back to the start, so without it the background music can't loop.
+  const headers = {
+    'Content-Type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream',
+    'Cache-Control': 'no-cache',
+    'Accept-Ranges': 'bytes',
+  };
+  const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+  if (range && (range[1] || range[2])) {
+    const size = data.length;
+    // "bytes=100-199", "bytes=100-" (to the end) or "bytes=-500" (the last 500).
+    const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+    const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+    if (start >= size || start > end) {
+      res.writeHead(416, { 'Content-Range': `bytes */${size}` });
+      return res.end();
+    }
+    res.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': end - start + 1 });
+    return res.end(data.subarray(start, end + 1));
+  }
+  res.writeHead(200, { ...headers, 'Content-Length': data.length });
+  res.end(data);
 }
 
 http.createServer(async (req, res) => {
@@ -201,7 +225,7 @@ http.createServer(async (req, res) => {
       console.log(`[AI ${result.model} ${Date.now() - started} ms] "${request.said[0]}" ->`, JSON.stringify(result.actions));
       return send(res, 200, { actions: result.actions });
     }
-    if (req.method === 'GET') return serveFile(res, url.pathname);
+    if (req.method === 'GET') return serveFile(req, res, url.pathname);
     send(res, 405, 'Method not allowed', 'text/plain');
   } catch (err) {
     console.error('Error:', err.message);

@@ -21,6 +21,9 @@ function setup() {
   audio = new Audio(SRC);
   audio.loop = true;
   audio.preload = 'auto';
+  // Backup for loop: some servers don't let the browser jump back to the start,
+  // and then the song just ends. Load it again from the beginning instead.
+  audio.addEventListener('ended', () => { audio.load(); play(); });
   // The volume goes through Web Audio, because iPads and iPhones ignore audio.volume.
   const AC = window.AudioContext || window.webkitAudioContext;
   if (AC) {
