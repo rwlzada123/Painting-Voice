@@ -1,7 +1,9 @@
 // commands.js: turns a spoken sentence into a list of actions.
-// It uses simple keyword rules (no AI service), so it works the same way every
-// time and is easy to extend: add a rule, add a line to the help table.
-import { findColor, getCustomColors } from './colors.js';
+// It uses simple keyword rules, so it works the same way every time and is easy to
+// extend: add a rule, add a line to the help table. Sentences the rules can't handle
+// can be passed to the AI helper (see ai.js and wantsAI below).
+import { findColor, getCustomColors, colorWords } from './colors.js';
+import { findPart, keyWords } from './parts.js';
 
 const NUMBERS = {
   one: 1, first: 1, two: 2, second: 2, three: 3, third: 3, four: 4, fourth: 4, five: 5, fifth: 5,
@@ -11,7 +13,8 @@ const NUMBERS = {
 const SOUNDALIKES = { won: 1, to: 2, too: 2, for: 4 };
 const CATEGORIES = ['dolls', 'animals', 'flowers', 'scenes'];
 
-export function parseCommand(raw) {
+// ctx.parts: the named parts of the open page (from readParts), for "color the sun yellow".
+export function parseCommand(raw, ctx = {}) {
   let t = ' ' + raw.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
   t = t.replace(/^ (hey|hi|ok|okay) jarvis /, ' ');
   const has = (re) => re.test(t);
@@ -29,6 +32,21 @@ export function parseCommand(raw) {
   const forget = t.match(/ (?:forget|delete|remove|reset) (?:the )?(?:colou?r )?(?:called |named )?([a-z0-9 ]+?) $/);
   if (forget && getCustomColors().some(([n]) => n === forget[1].trim())) {
     return [{ type: 'forgetColor', name: forget[1].trim() }];
+  }
+
+  // Coloring a named part: "color the sun yellow", "paint the dog's ears brown", "fill the sky".
+  if (ctx.parts && ctx.parts.length && has(/ (colou?r|paint|fill|make|turn|do) /)) {
+    const hit = findPart(raw, ctx.parts, colorWords());
+    if (hit) {
+      const color = findColor(hit.rest);
+      const part = { type: 'fillPart', label: hit.label, part: hit.name, regions: hit.regions };
+      if (color) return [{ ...part, hex: color.hex, colorName: color.name }];
+      // "color the sun" with no color uses the current color. If other words were said
+      // ("color the sun like a lemon"), unknown marks it so the AI helper can decide instead.
+      if (has(/ (colou?r|paint|fill) /) && !has(/ (lighter|darker|brighter|paler|bigger|smaller|mode) /)) {
+        return [{ ...part, unknown: keyWords(hit.rest).length > 0 }];
+      }
+    }
   }
 
   // Commands that stand alone.
@@ -95,4 +113,16 @@ function numberIn(t) {
   const i = words.findIndex((w) => /^(number|suggestion|option)$/.test(w));
   if (i >= 0 && SOUNDALIKES[words[i + 1]]) return SOUNDALIKES[words[i + 1]];
   return null;
+}
+
+// True when someone asked to color a thing ("paint the dragon purple") but the rules
+// didn't find a part for it. Then the AI helper gets a try before the rules' guess is used.
+export function wantsAI(raw, actions) {
+  // When a part was found but some words weren't understood ("paint the ears chocolate").
+  if (actions.some((a) => a.type === 'fillPart' && a.unknown)) return true;
+  // Otherwise only when the rules found nothing, or just picked a color (their guess for "paint the dragon purple").
+  if (!actions.every((a) => a.type === 'color' || a.type === 'shade')) return false;
+  const t = ' ' + raw.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
+  return / (colou?r|paint|fill|make|turn) (in |up )?(the|my|his|her|its|their|all|every|everything|each) /.test(t)
+    || / look like /.test(t);
 }

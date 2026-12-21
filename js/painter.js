@@ -93,14 +93,23 @@ export class Painter {
   // ---------- actions ----------
 
   fill(region, color = this.color) {
-    const paint = region.querySelector(':scope > .paint');
-    const shape = region.querySelector(':scope > .fillable');
-    const before = [...paint.childNodes];
-    const p = document.createElementNS(SVGNS, 'path');
-    p.setAttribute('d', shape.getAttribute('d'));
-    p.setAttribute('fill', color);
-    const redo = () => paint.replaceChildren(p); // a fill covers everything under it
-    const undo = () => paint.replaceChildren(...before);
+    this.fillMany([[region, color]]);
+  }
+
+  // Fills several regions as one step, so one "undo" takes back a whole voice command
+  // ("color the dog brown" fills every region of the dog). pairs: [[region, color], ...]
+  fillMany(pairs) {
+    const steps = pairs.map(([region, color]) => {
+      const paint = region.querySelector(':scope > .paint');
+      const shape = region.querySelector(':scope > .fillable');
+      const p = document.createElementNS(SVGNS, 'path');
+      p.setAttribute('d', shape.getAttribute('d'));
+      p.setAttribute('fill', color);
+      return { paint, p, before: [...paint.childNodes] };
+    });
+    if (!steps.length) return;
+    const redo = () => steps.forEach((s) => s.paint.replaceChildren(s.p)); // a fill covers everything under it
+    const undo = () => [...steps].reverse().forEach((s) => s.paint.replaceChildren(...s.before));
     redo();
     this.record({ redo, undo });
   }

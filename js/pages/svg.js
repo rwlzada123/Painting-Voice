@@ -32,6 +32,12 @@ export function region(d) {
     `<path class="ink" d="${d}"/></g>`;
 }
 
+// Gives part of the picture a name, so it can be colored by voice: "color the roof red".
+// Names that mean the same thing go in one string with "|": part('ground|grass', ...).
+// Parts can sit inside parts (a doll's hair), so "the doll's hair" finds the right regions.
+// The wrapper draws nothing and keeps the order of regions (saved paint relies on that order).
+export const part = (names, content) => (content ? `<g data-part="${names}">${content}</g>` : '');
+
 // An outline that is not colorable (whiskers, smiles, folds).
 export const line = (d) => `<path class="ink thin" d="${d}"/>`;
 // A solid black dot (eyes, buttons).

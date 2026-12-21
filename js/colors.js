@@ -54,6 +54,11 @@ export function removeCustomColor(name) {
 }
 
 // Finds a color name inside spoken text, e.g. "change color to light blue".
+// Every word used in a color name ("sky", "blue", "rose", ...), so a part name can win over it.
+export function colorWords() {
+  return new Set(NAMES.flatMap(([name]) => name.split(' ')));
+}
+
 export function findColor(text) {
   for (const [name, hex] of NAMES) {
     if (new RegExp(`\\b${name}\\b`).test(text)) return { name, hex };

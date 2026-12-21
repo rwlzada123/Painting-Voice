@@ -1,0 +1,12 @@
+{
+  "name": "painting-voice",
+  "private": true,
+  "type": "module",
+  "description": "Voice-controlled coloring book with an optional free AI helper (Groq).",
+  "engines": {
+    "node": ">=22.9"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js"
+  }
+}

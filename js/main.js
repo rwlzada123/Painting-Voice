@@ -1,7 +1,9 @@
 // main.js: connects the screen, the painter, the pages, the voice and the painters (accounts).
 import { pages, CATEGORIES, buildPage } from './pages/catalog.js';
 import { Painter, savePNG } from './painter.js';
-import { parseCommand } from './commands.js';
+import { parseCommand, wantsAI } from './commands.js';
+import { readParts, describeParts, partByLabel } from './parts.js';
+import { aiAvailable, askAI, toActions } from './ai.js';
 import { listenOnce, speechSupported, beep } from './voice.js';
 import { WakeWordListener } from './wakeword.js';
 import { bringToLife } from './animate.js';
@@ -668,22 +670,67 @@ async function listenForCommand() {
     setVoice(heard.error === 'not-allowed' ? 'error' : idleState(), speechProblem(heard.error));
     return;
   }
-  for (const sentence of heard.alternatives) {
-    const actions = parseCommand(sentence);
-    if (actions.length) {
-      const done = actions.map(run).filter(Boolean).join(', ');
-      beep(1320, 80);
-      setVoice(idleState(), `Heard "${sentence}": ${done}.`);
-      return;
-    }
+  await handleHeard(heard.alternatives);
+}
+
+// Works out what was said and does it. The keyword rules go first (fast, offline).
+// If they find nothing, or only guessed a color for "paint the dragon purple",
+// the AI helper gets a try (only when the app was started with npm start; see ai.js).
+async function handleHeard(alternatives) {
+  const parts = readParts(painter.svg);
+  let local = null;
+  for (const sentence of alternatives) {
+    const actions = parseCommand(sentence, { parts });
+    if (actions.length) { local = { sentence, actions }; break; }
   }
-  setVoice(idleState(), `Heard "${heard.alternatives[0]}", but that isn't a command I know. Try "What can I say?"`);
+  const finish = (sentence, actions) => {
+    const done = runActions(actions);
+    beep(1320, 80);
+    setVoice(idleState(), `Heard "${sentence}": ${done}.`);
+  };
+  if (local && !wantsAI(local.sentence, local.actions)) return finish(local.sentence, local.actions);
+
+  if (await aiAvailable()) {
+    setVoice('busy', `Heard "${alternatives[0]}". Thinking...`);
+    const reply = await askAI({
+      said: alternatives,
+      page: $('#page-name').textContent,
+      parts: describeParts(parts),
+      color: nameOf(painter.color),
+      tool: painter.tool,
+      size: painter.size,
+      myColors: getCustomColors().map(([name, hex]) => ({ name, hex })),
+    });
+    const actions = reply.actions ? toActions(reply.actions, { resolvePart: (label) => partByLabel(label, parts), nameOf }) : [];
+    if (actions.length) return finish(alternatives[0], actions);
+    if (reply.error) console.warn('AI helper:', reply.error);
+  }
+  if (local) return finish(local.sentence, local.actions);
+  setVoice(idleState(), `Heard "${alternatives[0]}", but that isn't a command I know. Try "What can I say?"`);
+}
+
+// Runs a command's actions. Fills are done together, so one "undo" takes them all back.
+function runActions(actions) {
+  const fills = actions.filter((a) => a.type === 'fillPart');
+  const words = [];
+  if (fills.length) words.push(fillParts(fills));
+  for (const a of actions) if (a.type !== 'fillPart') words.push(run(a));
+  return words.filter(Boolean).join(', ');
+}
+
+function fillParts(fills) {
+  if (!painter.svg) return 'open a page first';
+  const pairs = fills.flatMap((f) => f.regions.map((r) => [r, f.hex || painter.color]));
+  painter.fillMany(pairs);
+  if (fills.length > 3) return `colored ${fills.length} parts`;
+  return fills.map((f) => `colored the ${f.part} ${f.colorName || nameOf(f.hex || painter.color)}`).join(', ');
 }
 
 // Runs one action and returns a few words describing what happened.
 function run(a) {
   switch (a.type) {
     case 'color': return setColor(a.hex, a.name);
+    case 'fillPart': return fillParts([a]);
     case 'saveColor':
       addCustomColor(a.name, painter.color);
       renderMyColors();
