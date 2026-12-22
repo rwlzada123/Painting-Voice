@@ -19,13 +19,22 @@ export function parseCommand(raw, ctx = {}) {
   t = t.replace(/^ (hey|hi|ok|okay) jarvis /, ' ');
   const has = (re) => re.test(t);
 
-  // Naming a color: "save this color as sunset", "call this color ocean".
-  const nameIt = t.match(/ (?:save|name|call|remember|store) (?:this|the|my|current|it)(?: colou?r as| colou?r to| colou?r| as| to) ([a-z0-9 ]+?) $/);
-  const BAD_NAMES = ['as', 'to', 'this', 'the', 'my', 'it', 'color', 'colour', 'current'];
+  // Naming a color: "save this color as sunset", "call this color ocean", "add a color".
+  // Checked before "save" (the picture), so "save this color" never downloads the picture.
+  const nameIt = t.match(/ (save|name|call|remember|store|keep|add) (?:(this|that|the|my|current|a|it) )?(colou?r )?(.*)$/);
   if (nameIt) {
-    const name = nameIt[1].trim();
-    if (name.length < 3 || BAD_NAMES.includes(name)) return [{ type: 'badName' }];
-    return [{ type: 'saveColor', name }];
+    const [, verb, which, saidColor, after] = nameIt;
+    const rest = after.trim();
+    // It's about a color if "color" was said, for "name it ..." / "call this ...", or for "save this as sunset".
+    if (saidColor || (which && (verb === 'name' || verb === 'call')) || /^as /.test(rest)) {
+      const name = rest
+        .replace(/^(as|to|called|named) /, '')
+        .replace(/(^| )((to|in|into) )?(my )?colou?rs?$/, '') // "... to my colors" is where it goes, not its name
+        .trim();
+      const BAD_NAMES = ['as', 'to', 'this', 'the', 'my', 'it', 'a', 'that', 'color', 'colour', 'current'];
+      if (name.length < 3 || BAD_NAMES.includes(name)) return [{ type: 'badName' }];
+      return [{ type: 'saveColor', name }];
+    }
   }
 
   // Removing a custom name: "forget sunset", "delete the color sunset".
